@@ -33,12 +33,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-//TODO: CHECK OUT THIS PACKAGE AND ADD CLI GRAPH WHEN RUNNING TEST
-//https://docs.rs/textplots/latest/textplots/
-//
-//ALSO THIS ONE FOR MORE STATISTICALLY RIGOROUS BENCHING
-//https://docs.rs/criterion/latest/criterion/
-
 #[derive(Parser)]
 #[command(name = "rusty-bench")]
 #[command(version = "1.0")]
@@ -83,7 +77,6 @@ enum StridePatternArg {
     Sequential,
     Random,
     Strided,
-    //    All,
 }
 
 // Convert to internal enum
@@ -103,7 +96,6 @@ enum StridePattern {
     Sequential,
     Random,
     Strided,
-    //    All
 }
 
 pub struct CacheBenchmarkOptions {
@@ -503,7 +495,6 @@ fn benchmark_cache(
                 }
             }
         }),
-        //StridePattern::All => Box::new(|| {()}),
     };
 
     //  Potential performance concerns related to dynamic dispatching of closures above but should be
@@ -649,10 +640,10 @@ fn make_priority() {
 
 fn set_affinity() {
     #[cfg(target_os = "linux")]
-    //  TODO: Verify core exists -- for now we just always bind to 0
+    //  NOTE: We always bind to core 0 because that must exist. This can be dangerous on single
+    //  core machines.
     unsafe {
-        //  Due to defined size of cpu_set_t this only works for <=1024 CPUs -- like every
-        //  computer?
+        //  Due to defined size of cpu_set_t this only works for <=1024 CPUs
         //  For >1024 we should reimplemnt using CPU_ALLOC...I have no computers with >1024 CPUs so
         //  I'm not doing this now.
 
@@ -669,7 +660,8 @@ fn set_affinity() {
 }
 
 fn flush_caches() {
-    //NOTE: Possibly unneeded due to use of compiler fence in test?
+    //NOTE: Probably unneeded due to use of cpu fence in test which flushes caches. This is partly
+    //why cpu fences are more expencive than compiler fences
     #[cfg(target_arch = "x86_64")]
     unsafe {
         use core::arch::x86_64::_mm_mfence;

@@ -1,6 +1,6 @@
 # Rusty Bench
 
-A rust utility to benchmark the performane of the CPU caches and RAM.
+A rust utility to benchmark the performance of the CPU caches and RAM.
 
 ## CPU Benchmarker
 
@@ -35,6 +35,29 @@ The goal of the warming step is to load the entire list into cache. We can assum
 been no evictions during the timed reads because we are the only process on the core and the entire
 working set fits in cache.
 
+We use HugeTLB Pages to ensure that all test data lives in a contiguous piece of memory. This is
+helpful for the prefetcher when performing sequential and strided tests. It also ensures that we
+will not pollute the cache benchmark with TLB cache misses and their required page-walks. Because TLB
+page size is generally smaller than the cache size (most L1s are at least 64K - standard TLB page
+size is 4K) it is possible to have a situation where test data exists across multiple different TLB
+pages, if not all pages are contained in the TLB cache memory, which you can't really guarantee, you
+can have TLB Cache Misses when you do your pointer chasing. This will pollute the test because you
+will incur extra wait time associated with TLB page lookups to find the physical address of the next
+node pointer as it isn't readily available in the TLB.
+
+For more info on hugepages see here: https://www.kernel.org/doc/Documentation/vm/hugetlbpage.txt
+
+Note: It seems that on NUMA machines the kernel will try to distribute hugepages across all nodes
+equally, we probably don't want that for the same reason we we don't want TLB cache misses. It also
+seems that `numactl` commands may be ignored and kernel may not provide enough control over
+placement of TLB pages into nodes? This seems odd and unlikely but if it is the case a potential
+solution is to bring down all nodes except the one you desire to test. 
+
+In NUMA, cross CPU communication incurs a cost similar to reading from a cache level below L3. This
+has not been tested on a NUMA machine and it is unclear if binding to one NUMA node will also ensure
+all TLB entires will be in the bound CPU. This needs to be verified or test results may be invalid
+on NUMA machines. 
+
 ### Full Benchmark Process
 
 1. Allocate aligned buffer
@@ -50,25 +73,21 @@ working set fits in cache.
 11. Compute median
 
 
-### Potential Benchmark Pollution
-
-
 ## Notes
 - Due to the meaninglessness of the work being done by the benchmark -- fetch a node, do nothing
   with it, repeat thousands of times -- the compiler may try to optimize away some or all of the
   operations. Obviously this is unacceptable as it would taint the test so we use rust's
   core::hint::black_box which hints to the compiler to be maximally pessimistic about optimizations.
-  However, this is not a guarentee -- see black_box docs for more info.
+  However, this is not a guarantee -- see black_box docs for more info.
 
 - Function calls will cause memory read/write ops as data is pushed/popped from callstack. This has
   the potential to pollute benchmark or inadvertently alter cache contents. For this reason, inline
   functions must be used.
-    - Instant::now() is safe because it does not access memory and does not
-      have the ability to affect cache
-    - Warming function may cause slight cache pollution but having warming
-      separate ensures that compiler optimizations don't comingle warming/benchmarking code and
-      taint the result. While we may have a few
-      cache blocks that may get filled with non-test data
+    - Instant::now() is safe because it does not access memory and does not have the ability to
+      affect cache
+    - Warming function may cause slight cache pollution but having warming separate ensures that
+      compiler optimizations don't comingle warming/benchmarking code and taint the result. While we
+      may have a few cache blocks that may get filled with non-test data
      
 
 ## Improvements
