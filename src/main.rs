@@ -53,8 +53,10 @@ struct Args {
     /// Number of runs for statistical analysis
     #[arg(short, long, default_value = "30")]
     runs: usize,
-    //    #[arg(short, long, value_enum, default_value = "sequential")]
-    //    pattern: StridePatternArg,
+
+    /// Stride pattern to test (omit for all patterns)
+    #[arg(short, long, value_enum)]
+    pattern: Option<StridePatternArg>,
 
     //    #[arg(short = 'S', long, default_value = "2")]
     //    #[arg(required_if_eq("pattern", "strided"))]
@@ -72,7 +74,7 @@ struct Args {
     //    use_simd: bool,
 }
 
-#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, clap::ValueEnum)]
 enum StridePatternArg {
     Sequential,
     Random,
@@ -169,18 +171,7 @@ impl BenchmarkOptions for CacheBenchmarkOptions {
     }
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    //    let args = Args::parse();
-    //    let options = CacheBenchmarkOptions::from_args(&args);
-
-    let options = CacheBenchmarkOptions {
-        //test_target: format!("L{}", args.level),
-        iterations: 10_000,
-        samples: 25,
-        warmup_cycles: 1000,
-        cache_level: Some(1),
-        stride_pattern: StridePattern::Sequential, // Add CLI arg for this
-        stride_width: 2,
-    };
+    let args = Args::parse();
 
     // Print the banner
     println!(
@@ -208,42 +199,43 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("Testing your caches...plz hold");
 
-    // Detect available caches
     let caches = detect_available_caches().unwrap();
-
-    // Find the target cache
-    let target_cache = caches
-        .iter()
-        .find(|c| Some(c.level) == options.cache_level)
-        .ok_or("Requested cache level not found")?;
-
-    println!(
-        "Testing {} cache: {}",
-        target_cache.level,
-        options.description()
-    );
-
-    // Prepare system for benchmarking
     prepare_for_benchmark();
 
-    // Create allocator
-    let allocator = CacheAlignedAllocator::new(target_cache.size, target_cache.line_size)?;
+    let patterns: Vec<StridePattern> = match args.pattern {
+        None => vec![
+            StridePattern::Sequential,
+            StridePattern::Random,
+            StridePattern::Strided,
+        ],
+        Some(p) => vec![p.into()],
+    };
 
-    // Run benchmark
-    let results = benchmark_cache(&allocator, &options)?;
+    for pattern in patterns {
+        let options = CacheBenchmarkOptions {
+            iterations: args.iterations,
+            samples: args.runs,
+            warmup_cycles: 1000,
+            cache_level: Some(args.level),
+            stride_pattern: pattern,
+            stride_width: 2,
+        };
 
-    //    println!(
-    //        "Tested Cache L{} with {}",
-    //        options.cache_level.to_string(), options.stride_pattern
-    //    );
-    //
-    // Print results
-    println!("Benchmark results:");
-    println!("  Min: {:?}", results.min);
-    println!("  Max: {:?}", results.max);
-    println!("  Mean: {:?}", results.mean);
-    println!("  Median: {:?}", results.median);
-    println!("  Std Dev: {:.2} ns", results.std_dev);
+        let target_cache = caches
+            .iter()
+            .find(|c| Some(c.level) == options.cache_level)
+            .ok_or("Requested cache level not found")?;
+
+        let allocator = CacheAlignedAllocator::new(target_cache.size, target_cache.line_size)?;
+        let results = benchmark_cache(&allocator, &options)?;
+
+        println!("\n{:?} pattern results:", options.stride_pattern);
+        println!("  Min: {:?}", results.min);
+        println!("  Max: {:?}", results.max);
+        println!("  Mean: {:?}", results.mean);
+        println!("  Median: {:?}", results.median);
+        println!("  Std Dev: {:.2} ns", results.std_dev);
+    }
 
     Ok(())
 }

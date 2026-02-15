@@ -2,6 +2,13 @@
 
 A rust utility to benchmark the performance of the CPU caches and RAM.
 
+## Cache Hierarchy Basics
+
+  - L1 Cache: 32-64KB, 4-5 cycle latency
+  - L2 Cache: 256KB-1MB, 12-15 cycle latency
+  - L3 Cache: 2-32MB, 30-50 cycle latency
+  - Main Memory: 50-200 cycle latency
+
 ## CPU Benchmarker
 
 We allocate a linked list of size S, where S is the size of the cache being tested, and each node,
@@ -91,4 +98,4 @@ on NUMA machines.
      
 
 ## Improvements
-[]  Use criterion-rs for strpmger statostoca; cpmfodemce om tests
+[ ] Use criterion-rs for stronger statistical confidence in tests
